@@ -50,9 +50,9 @@ That is [`examples/duel.html`](examples/duel.html), under 150 lines and playable
 The whole telegraph fits in three lines:
 
 ```js
-const wind = clock / 0.75;                              // 0 to 1, then the blow lands
-brute[6] = 2 - wind;                                    // the arm goes up
-ground.push(x, z, 1.7, 1.7, 0, 1, wind, 0, ...RED, 1);  // and the floor fills up with it
+const wind = clock / 0.75; // 0 to 1, and then the blow lands
+brute[6] = 2 - wind;       // the arm goes up
+ground.push(x, z, 1.7, 1.7, 0, 1, wind, 0, ...RED, 1); // the floor fills
 ```
 
 ## Why it is different
