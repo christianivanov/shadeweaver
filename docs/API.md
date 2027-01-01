@@ -414,7 +414,7 @@ The governor only lowers quality when **the GPU** is the slow one. If your game 
 
 | Member | What it gives |
 |---|---|
-| `debug(n)` | Shows a buffer: 1 emitters, 2 and 3 cascades, 4 light map, 5 normals, 6 reflection, 7 raw scene, 8 glow. 0 goes back to the game. With no number it moves to the next one |
+| `debug(n)` | Shows a buffer: 1 emitters, 2 and 3 cascades, 4 light map, 5 normals, 6 reflection, 7 raw scene, 8 glow, 9 projected shadows. 0 goes back to the game. With no number it moves to the next one |
 | `profile(true)`, `prof` | GPU milliseconds of each pass |
 | `gpuMs` | GPU milliseconds of a whole frame, always on. 0 if the browser does not allow timing |
 | `errors` | Every error WebGPU has reported, without repeats |
@@ -434,7 +434,7 @@ wgsl: { tiles: 'my/tiles.wgsl', dress: 'my/dress.wgsl', marks: 'my/marks.wgsl' }
 | File | Must define |
 |---|---|
 | [`tiles`](../wgsl/tiles.wgsl) | `floorTile`, `wallTile`: material of the floor and the walls. They run once per zone and are baked at the exact pixel density |
-| [`dress`](../wgsl/dress.wgsl) | `trim`, `order`, `inlay`, `vault`, `damp`, `ember`, `emberWall`, `waterTint`: trims, tints and embers |
+| [`dress`](../wgsl/dress.wgsl) | `trim`, `order`, `inlay`, `vault`, `damp`, `ember`, `emberWall`, `waterTint`: trims, tints and embers. `waterSheen` is optional: how strong the streaks of light on the water are, 1 by default |
 | [`marks`](../wgsl/marks.wgsl) | `glass`, `mote`, `drawing`: the stained glass, the motes in the air and your own floor drawings |
 
 Copy the default file and change one function at a time. This is a whole floor material:

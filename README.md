@@ -72,16 +72,12 @@ Six stops along one frame, captured live from the real buffers. The bar at the b
 
 <p align="center"><img src="media/passes.webp" alt="An animated tour of one frame: emitters, radiance cascades, light map, the grid of light values the game reads, normals and the final picture, each with its texture format and GPU time" width="100%"></p>
 
-```mermaid
-flowchart LR
-  G[Your game<br>plain arrays] --> E[Emitters<br>walls and lights]
-  E --> C[Radiance<br>cascades]
-  C --> L[Light map]
-  L --> S[Scene, fog,<br>ink and palette]
-  P[Projected<br>shadows] --> S
-  L -- bounce, next frame --> E
-  L -- 32×32 readback --> G
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/frame-graph-dark.svg">
+  <img src="media/frame-graph-light.svg" alt="Frame graph with a real capture of each stage. Your game sends lights, walls and figures. Emitters go through the radiance cascades to the light map, which lights the scene. Projected shadows, scene and fog, glow, and ink and palette finish the picture. The light map also returns to the emitters, for endless bounces, and to your game as 32 by 32 light readings" width="100%">
+</picture>
+
+The full list of passes, with formats and sizes, is in the [frame graph](docs/ARCHITECTURE.md#frame-graph).
 
 ### Radiance cascades in flatland
 

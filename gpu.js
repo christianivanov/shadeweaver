@@ -197,7 +197,8 @@ const GFX = (() => {
           }),
         ),
       ),
-      // a marks.wgsl from before floor drawings could be yours still works
+      // older shaders of a game still work: what they do not define gets its default
+      _w = (src.dress.includes('fn waterSheen') || (src.dress += '\nfn waterSheen() -> f32 { return 1.; }\n')),
       __ = (src.marks.includes('fn drawing') || (src.marks += '\nfn drawing(k: i32, u: vec2f, w: vec3f, t: f32, e: f32, C: vec4f) -> vec4f { return vec4f(0); }\n')),
       _ = ((src.common = src.common.replace('const MAP = 64.', `const MAP = ${N}.`)), globals(src.common)),
       mod = (label, ...p) => dev.createShaderModule({ label, code: p.map((k) => src[k]).join('\n') }),
@@ -431,7 +432,7 @@ const GFX = (() => {
       },
     };
   }
-  const spy = () => V.gt && (K.dbg = [V.sc, V.rc0, V.rc1, V.lm, V.gt, V.rx, V.rt, V.b1].map((v) => grp(L.post, [0, v], [1, V.nul], [2, V.nul], [3, V.nul])));
+  const spy = () => V.gt && (K.dbg = [V.sc, V.rc0, V.rc1, V.lm, V.gt, V.rx, V.rt, V.b1, V.sh].map((v) => grp(L.post, [0, v], [1, V.nul], [2, V.nul], [3, V.nul])));
   // n = physical pixels per game pixel. One spare pixel per side is kept for smooth scrolling.
   let ppu = 32,
     css = { w: 1, h: 1, n: 1, d: 1 };
@@ -1180,8 +1181,8 @@ const GFX = (() => {
   }
   return {
     errors: [],
-    // 0 game · 1 emitters and walls · 2 and 3 the last two cascades · 4 final light · 5 normals and silhouettes · 6 reflection · 7 raw scene · 8 glow
-    debug: (n) => (dbgV = n ?? (dbgV + 1) % 9),
+    // 0 game · 1 emitters and walls · 2 and 3 the last two cascades · 4 final light · 5 normals and silhouettes · 6 reflection · 7 raw scene · 8 glow · 9 projected shadows
+    debug: (n) => (dbgV = n ?? (dbgV + 1) % 10),
     // GPU milliseconds per pass, where the browser allows measuring them
     profile: (on) => (prof = on ? { ms: {} } : null),
     get prof() {

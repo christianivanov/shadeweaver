@@ -1,5 +1,5 @@
 // The room: floor, walls and figures. What gives each place its character comes from the game, in its dress.wgsl:
-// vault, inlay, damp, ember, waterTint, trim, order and emberWall.
+// vault, inlay, damp, ember, waterTint, waterSheen, trim, order and emberWall.
 @group(1) @binding(0) var tA: texture_2d<f32>;
 @group(1) @binding(1) var tN: texture_2d<f32>;
 @group(1) @binding(2) var tRx: texture_2d<f32>;
@@ -46,7 +46,7 @@ struct VFl { @builtin(position) pos: vec4f, @location(0) w: vec3f }
         let ti = waterTint(); let ll = lum(Lw);
         c = mix(c * mix(vec3f(1), ti, .75) * .62, ti * (ll * .040 + .006), min(st3 * 1.5, .97));
         // the light of the room lies in streaks over the surface
-        let ve = vn(vec2f(z.x * 1.0 + T * .10, z.y * 6. - T * .22) + g * 6.); c += mix(Lw, ti * ll, .45) * (step(.62, ve) * .045 + step(.78, ve) * .10) * (.25 + .75 * st3);
+        let ve = vn(vec2f(z.x * 1.0 + T * .10, z.y * 6. - T * .22) + g * 6.); c += mix(Lw, ti * ll, .45) * (step(.62, ve) * .045 + step(.78, ve) * .10) * (.25 + .75 * st3) * waterSheen();
         c += R * mix(.30, 1.15, st3) * mix(vec3f(1), ti * 1.7, .45);
         let e = lv - .5; if (e < .007) { c = mix(Lw, ti * ll, .35) * (.16 + .30 * step(.40, vn(z * 4. + 3.))); } else if (e < .020) { c *= .45; } // edge of light, in segments, and its shadow
       }

@@ -151,7 +151,7 @@ fn quad(p: vec2f, q: vec3f, s: f32, dr: vec3f, k: i32) -> vec3f {
     case 9: { let m = ss(1., .9, r); let n = fbm(u * 3. + vec2f(t * 2., -t * 3.)); c = C.rgb * m * (.08 + pow(saturate(r), 3.) * .95 + n * .18) + .9 * ss(.06, .0, abs(n - .48)) * m * .8; al = m * .35; }
     case 10: { c = lm(w.xz) * vec3f(1., .92, .8) * C.rgb * step(r, 1.) * C.a * C.a * .30; }
     case 11: { if (r > 1.) { discard; } let g = glass(u * .93); let fl = .85 + .15 * bnd(fbm(u * 3. + vec2f(G.t * .05, 0.)), 3.); c = g.rgb * g.a * C.rgb * 1.15 * fl + g.rgb * g.a * pow(max(0., 1. - r), 2.) * .5; al = 1.; if (r > .915) { let L = lm(w.xz + vec2f(0, .5)); c = vec3f(.50, .32, .10) * (L * (.6 + .5 * u.y + .35 * step(.5, fract(atan2(u.y, u.x) * 2.5465))) + .03); } }
-    case 12: { let ra = .55 + .45 * step(.42, vn(vec2f(u.x * 5. + 3., G.t * .12))); let m = (1. - abs(u.x)) * (1. - (u.y * .5 + .5) * .75) * ra; c = C.rgb * max(floor(m * 5. + .5 + by4()) / 5., 0.) * .085; }
+    case 12: { let ra = .55 + .45 * step(.42, vn(vec2f(u.x * 5. + 3., G.t * .12))); let m = (1. - abs(u.x)) * (1. - (u.y * .5 + .5) * .75) * ra; c = C.rgb * max(floor(m * ss(0., .9, w.y) * 5. + .5 + by4()) / 5., 0.) * .085; } // it melts into the floor instead of being cut by it
     case 13: { // halo: one ray per lit candle, like the crowns of saints
       let an = atan2(u.x, u.y) / 2.42; let li = C.a; let full = step(14.5, li); let au = C.rgb * (1. + full * (.25 + .15 * sin(G.t * 5.)));
       if (abs(r - .43) < .045) { c = au * (.55 + .45 * step(.5, fract(an * 12.))) * step(.5, li); al = step(.5, li); } else if (abs(r - .33) < .022) { c = au * .5 * step(.5, li); al = step(.5, li) * .8; }
