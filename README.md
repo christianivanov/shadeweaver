@@ -12,7 +12,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-8fd8ff?style=flat-square&labelColor=0b0d14" alt="MIT license"></a>
 </p>
 
-<p align="center"><a href="#quick-start">Quick start</a> &nbsp;·&nbsp; <a href="#how-a-frame-is-made">How it works</a> &nbsp;·&nbsp; <a href="#what-it-costs">Performance</a> &nbsp;·&nbsp; <a href="docs/API.md">API</a> &nbsp;·&nbsp; <a href="docs/ARCHITECTURE.md">Architecture</a> &nbsp;·&nbsp; <a href="https://github.com/christianivanov/sima">A game made with it</a></p>
+<p align="center"><a href="#quick-start">Quick start</a> &nbsp;·&nbsp; <a href="#made-for-the-feel-of-a-fight">Combat</a> &nbsp;·&nbsp; <a href="#how-a-frame-is-made">How it works</a> &nbsp;·&nbsp; <a href="#what-it-costs">Performance</a> &nbsp;·&nbsp; <a href="docs/API.md">API</a> &nbsp;·&nbsp; <a href="docs/ARCHITECTURE.md">Architecture</a> &nbsp;·&nbsp; <a href="https://github.com/christianivanov/sima">A game made with it</a></p>
 
 The picture above is **one real frame**, cut where each GPU pass leaves it. The light starts as dots on a floor plan, becomes global illumination, and ends up in two places: on the screen and **in the hands of your game**. Only the contrast of the slices was adjusted, so they read well side by side.
 
@@ -29,6 +29,31 @@ if (GFX.sunlit(enemy.x, enemy.z) > 0.6) burn(enemy);
 ```
 
 Fires work too. `GFX.gauge` hands you a 32×32 grid of real light values, bounces included. Use it for stealth, for monsters that only hunt in the dark, or for safe ground that shrinks as the torches go out.
+
+## Made for the feel of a fight
+
+Anyone who has died to a boss knows the difference between *I was robbed* and *that one was mine*. It lives in a handful of frames, so the engine gives you the pieces to get them right.
+
+<p align="center"><img src="media/duel.webp" alt="A hero rolls through the smash of a brute and answers with a slash. Below, a frame chart: 44 frames of wind-up, 37 of recovery and 22 to turn for the brute, 25 frames of roll that cannot be hit and a slash for the hero, and 4 frames of hit stop" width="100%"></p>
+
+That is [`examples/duel.html`](examples/duel.html), under 150 lines and playable: `WASD`, space to roll, click to slash. The chart is not a drawing, it was logged from the fight above it.
+
+| A good fight needs | What the engine gives you |
+|---|---|
+| **Honest warnings** | One number drives the arm, the circle that fills on the floor and the damage. They cannot drift apart |
+| **Controls that obey** | Enemies wind up, the player does not. The same pose has a version for the hero that starts at once |
+| **A window to punish** | Recovery is part of the same gesture, so an opening is something you see, not something you memorise |
+| **Blows with weight** | Flash, flinch, sparks along the blow that bounce off walls, a shock wave that bends the picture, and a frame that can stand still while the camera shakes |
+| **Order in the chaos** | The ink follows each figure, not its depth. Ten enemies of the same colour on top of each other are still ten enemies |
+| **Comfort** | `calm: true` stops the picture from bending, for players who get dizzy |
+
+The whole telegraph fits in three lines:
+
+```js
+const wind = clock / 0.75;                              // 0 to 1, then the blow lands
+brute[6] = 2 - wind;                                    // the arm goes up
+ground.push(x, z, 1.7, 1.7, 0, 1, wind, 0, ...RED, 1);  // and the floor fills up with it
+```
 
 ## Why it is different
 
@@ -198,7 +223,7 @@ This is a whole program, with a hero who carries a torch, a fire and real bounce
 </script>
 ```
 
-The same page is in [`examples/hello.html`](examples/hello.html), ready to open. Serve the folder first, because WebGPU needs `https` or `localhost`:
+The same page is in [`examples/hello.html`](examples/hello.html), ready to open, next to the [duel](examples/duel.html). Serve the folder first, because WebGPU needs `https` or `localhost`:
 
 ```sh
 cd engine && python3 -m http.server 8000   # then open localhost:8000/examples/hello.html
@@ -238,6 +263,19 @@ auto.frame(ms);                          // measures the GPU and picks the quali
 | Floor and walls | `tiles.wgsl`, two functions |
 | Decoration | `dress`, called once per map |
 | Anything else | The 13 files in [`wgsl/`](wgsl). Each one can be swapped for yours |
+
+## Choices, and what they cost
+
+An engine is a list of things somebody decided not to do. These are the big ones.
+
+| Choice | What it gives up | Why it is worth it |
+|---|---|---|
+| Solve the light in the floor plane | Light that climbs stairs or passes over a low wall | Full global illumination in 1 ms on a laptop from 2017 |
+| Keep the horde on the CPU | The raw numbers of a GPU simulation | The rules can ask who is near, who was hit and who died in the same frame, with no readback |
+| Let the light data arrive a few frames late | Values from this exact frame | The GPU never stalls. The sun has no delay, because it is worked out on the CPU |
+| Draw few pixels and scale them up | Fine detail | The budget goes to light and shadow, which is where the mood is |
+| Plain arrays instead of a scene graph | Editor comforts | Nothing to keep in sync, and your game keeps its own data as it likes |
+| WebGPU only | Browsers without it | Compute shaders and timings for each pass, with no second renderer to look after |
 
 ## Limits worth knowing
 
