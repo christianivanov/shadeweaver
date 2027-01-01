@@ -32,7 +32,7 @@ Radiance cascades rest on one observation: **near a light you need many position
 
 For cascade $i$, measured in texels of the 256² light window:
 
-$$\text{spacing}_i = 2^{\,i+1} \qquad \text{rays}_i = 4^{\,i+1} \qquad \text{start}_i = \tfrac{2}{3}\,(4^i - 1) \qquad \text{length}_i = 2 \cdot 4^i$$
+$$\text{spacing}_i = 2^{i+1} \qquad \text{rays}_i = 4^{i+1} \qquad \text{start}_i = \tfrac{2}{3}(4^i - 1) \qquad \text{length}_i = 2 \cdot 4^i$$
 
 Probes shrink by four while rays grow by four, so **every cascade holds exactly 65,536 rays** and fits in the same texture. The frame traces 262,144 rays with at most 2.5 million texture reads, whatever is in the scene.
 
@@ -53,7 +53,7 @@ The cascades already know the walls, but not the figures. Each important light f
 
 The usual mistake is to darken the floor by a constant, which also kills the light that arrives from everywhere else. Here pass 7 stores the **share** $s_k$ of the light at each point that source $k$ provides, and its shadow can take away only that:
 
-$$L'(x) = L(x)\,\Big(1 - 0.86 \sum_{k=0}^{3} s_k(x)\, o_k(x)\Big)$$
+$$L'(x) = L(x)\Big(1 - 0.86 \sum_{k=0}^{3} s_k(x) o_k(x)\Big)$$
 
 Two fires side by side fill each other's shadows, and a shadow vanishes by itself where its light stops mattering.
 
