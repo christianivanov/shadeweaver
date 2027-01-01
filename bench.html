@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<!-- Engine bench: checks the light on the real GPU, times every pass and shows the shadows.
+     It uses nothing from any game: the scene, the meshes and the palette come from demo.js.
+     Serve this folder with any static server and open bench.html -->
+<meta charset="utf-8" />
+<title>Shadeweaver · bench</title>
+<style>
+  body { margin: 0; background: #0b0908; color: #d9cdb8; font: 15px/1.5 system-ui, sans-serif; }
+  main { display: grid; gap: 20px; padding: 20px; max-width: 1000px; margin: auto; }
+  #box { position: relative; height: min(56vw, 560px); overflow: hidden; background: #000; }
+  canvas { position: absolute; image-rendering: pixelated; }
+  h1 { font-size: 20px; margin: 0; }
+  p { margin: 0; }
+  li { list-style: none; }
+  ul { padding: 0; margin: 0; }
+  .ok::before { content: '✓ '; color: #8fce7a; }
+  .bad { color: #ff8d78; }
+  .bad::before { content: '✗ '; }
+  table { border-collapse: collapse; }
+  td { padding: 2px 24px 2px 0; }
+  td + td { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:last-child { font-weight: 700; }
+</style>
+<main>
+  <h1>Shadeweaver bench</h1>
+  <ul id="res"></ul>
+  <p id="say">Checking…</p>
+  <div id="box"><canvas id="gl"></canvas></div>
+  <p><label>Enemies <select id="n"><option>9</option><option>200</option><option>500</option><option>1000</option><option>2000</option></select></label>
+    <label>Light <select id="sun"><option value="">fires</option><option value="day">a full day</option><option value="0.1">sunrise</option><option value="0.5">noon</option><option value="0.9">sunset</option></select></label></p>
+  <table id="ms"></table>
+</main>
+<script src="gpu.js"></script>
+<script src="horde.js"></script>
+<script src="demo.js"></script>
+<script>
+  (async () => {
+    const $ = (s) => document.querySelector(s),
+      N = DEMO.size,
+      fails = [];
+    const C = N / 2 + 0.5; // centre of the empty room
+    const check = (name, ok, more = '') => {
+      const li = document.createElement('li');
+      li.className = ok ? 'ok' : 'bad';
+      li.textContent = name + (more && ` (${more})`);
+      $('#res').append(li);
+      if (!ok) fails.push(name);
+    };
+    const { light, foe } = DEMO,
+      OFF = light(C, C, 8.6, [0, 0, 0]), // the hero's torch, switched off
+      world = ({ lights = [], figures = [] }) => ({ hero: [C, C], lights: new Float32Array(lights), figures: figures.map((f) => ({ ...f, data: new Float32Array(f.data) })) }),
+      room = (walls = () => 0) => Uint8Array.from({ length: N * N }, (_, i) => walls(i % N, Math.floor(i / N))),
+      dry = new Uint8Array(N * N * 4);
+    let t = 1;
+    const draw = (w, o = {}) => GFX.render(w, (t += 1 / 60), { shake: 0, zoom: 1, fade: 1, tier: 0, dt: 1 / 60, calm: true, bri: 1.12, ...o });
+    // draws until new light readings arrive and returns a way to read them at any point
+    async function measure(w) {
+      let last, n = 0;
+      for (let i = 0; i < 12; i++) draw(w);
+      await GFX.dev.queue.onSubmittedWorkDone();
+      GFX.gauge((x, y, s, a) => ((last = [x, y, s, a.slice()]), n++)); // GPU memory is unmapped on return
+      for (let i = 0; i < 200 && n < 3; i++) {
+        draw(w);
+        await GFX.dev.queue.onSubmittedWorkDone();
+        await new Promise((r) => setTimeout(r));
+      }
+      GFX.gauge(null);
+      const [ox, oy, span, a] = last;
+      return (x, z) => {
+        const u = ((x - ox) / span) * 32 - 0.5, v = ((z - oy) / span) * 32 - 0.5, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j,
+          q = (i, j) => a[j * 32 + i];
+        return (q(i, j) * (1 - f) + q(i + 1, j) * f) * (1 - g) + (q(i, j + 1) * (1 - f) + q(i + 1, j + 1) * f) * g;
+      };
+    }
+    const show = (v) => v.map((x) => x.toFixed(2)).join(' · ');
+
+    if (!(await GFX.init($('#gl'), DEMO))) return ($('#say').textContent = 'This browser has no WebGPU.');
+    const size = () => GFX.resize($('#box').clientWidth, $('#box').clientHeight, devicePixelRatio, Math.max(1, Math.round(devicePixelRatio * 1.6)));
+    size();
+
+    // 1. a single light in the middle of an empty room reaches the four sides equally
+    const lone = world({ lights: [...OFF, ...light(C, C, 6, [1, 1, 1])] }), D = 4,
+      ring = (q) => [q(C + D, C), q(C - D, C), q(C, C + D), q(C, C - D)],
+      far = {};
+    for (const hi of [false, true]) {
+      GFX.tune(hi);
+      GFX.setMap(room(), 0, dry);
+      const v = (far[hi] = ring(await measure(lone)));
+      check(`Light reaches the four sides equally, in ${hi ? 'ultra' : 'normal'}`, Math.max(...v) < Math.min(...v) * 1.25, show(v));
+    }
+    // 2. a game rule cannot depend on the graphics quality
+    const ratio = far[true].map((x, i) => x / far[false][i]);
+    check('Normal and ultra measure the same light', ratio.every((x) => x > 0.8 && x < 1.25), show(ratio));
+    // 3. a wall blocks
+    GFX.tune(false);
+    GFX.setMap(room((x, y) => +(x > C + 1.5 && x < C + 4.5 && y > C - 7.5 && y < C + 7.5)), 0, dry);
+    const wall = await measure(lone), back = wall(C + 5.5, C) / wall(C - 5.5, C);
+    check('A wall darkens what is behind it', back < 0.25, `${(back * 100).toFixed(0)}% gets through`);
+    // 4. every zone and quality draws without a complaint from the GPU
+    const horde = (a, n = 9) => world({
+      figures: [
+        { mesh: 0, self: true, data: foe(C, C, 0, 0, [0.9, 0.95, 1]) },
+        // a ring when they are few, a sunflower spiral when they are hundreds
+        ...[1, 2].map((mesh) => ({
+          mesh,
+          data: Array.from({ length: n }, (_, i) => i).filter((i) => i % 2 === mesh - 1).flatMap((i) => {
+            const g = n < 20 ? i * 0.7 : i * 2.39996 + a * 0.15, r = n < 20 ? 2 + (i % 3) * 0.8 : 1.4 + Math.sqrt(i) * 0.36;
+            return foe(C + Math.cos(g) * r, C + Math.sin(g) * r, -g - 1.57, i);
+          }),
+        })),
+      ],
+      lights: [...light(C, C, 8.6, [1, 0.8, 0.6]), ...light(C + Math.cos(a) * 3.6, C + Math.sin(a) * 3.6, 7, [0.6, 2.4, 4.2])],
+    });
+    for (const q of [[false, false, 0], [false, false, 1], [false, false, 2], [false, true, 3], [false, true, 4], [true, false, 0]])
+      for (let b = 0; b < DEMO.zones.length; b++) {
+        GFX.tune(q[0], q[1]);
+        GFX.setMap(room(), b, dry);
+        for (let i = 0; i < 3; i++) draw(horde(i), { tier: q[2] });
+      }
+    await GFX.dev.queue.onSubmittedWorkDone();
+    check('Every zone and quality runs without errors', !GFX.errors.length, GFX.errors[0]);
+    // 5. two equal flames flickering out of step do not steal each other's shadow
+    GFX.tune(false);
+    GFX.setMap(room(), 0, dry);
+    const pair = (i) => world({ lights: [...OFF, ...[-3, 3].flatMap((d, k) => light(C + d, C, 6, [1, 0.56, 0.25].map((c) => c * 1.25 * (1 + Math.sin(i * 0.18 + k * 3.14) * 0.07))))] });
+    for (let i = 0; i < 30; i++) draw(pair(i));
+    let low = 1;
+    const who = GFX.foci[0]?.x;
+    for (let i = 30; i < 200; i++) {
+      draw(pair(i));
+      low = Math.min(low, GFX.foci[0]?.x === who ? GFX.foci[0].k : 0);
+    }
+    check('Two equal flames do not fight over a shadow', low === 1, `lowest ${low.toFixed(2)}`);
+    // 6. when quality drops, shadows leave gradually
+    draw(pair(200), { tier: 1 });
+    const soon = GFX.foci[0]?.k ?? 0;
+    for (let i = 0; i < 20; i++) draw(pair(200), { tier: 1 });
+    check('Shadows fade out smoothly when quality drops', soon > 0.5 && soon < 1 && !GFX.foci.length, `after one frame, ${soon.toFixed(2)}`);
+
+    // 7. automatic quality tells a hiccup from a slow GPU, recovers and does not oscillate
+    const pace = (ms, secs, gpu = 0) => {
+      const g = GFX.governor();
+      let turns = 0;
+      for (let t = 0, i = 0; t < secs * 1000; i++) {
+        const d = ms(i, g.tier, t);
+        t += d;
+        turns += g.frame(d, gpu);
+      }
+      return [g.tier, turns];
+    };
+    check('Loading hiccups do not lower the quality', pace((i) => (i % 5 ? 16.7 : 90), 60)[0] === 0);
+    check('A slow GPU does lower it', pace(() => 34, 30)[0] === 4);
+    check('It recovers afterwards', pace((i, q, t) => (t < 15e3 ? 34 : 16.7), 90)[0] === 0);
+    check('A busy processor does not cost image quality', pace(() => 34, 60, 4)[0] === 0 && pace(() => 34, 30, 25)[0] === 4);
+    const sway = pace((i, q) => (q < 2 ? 26 : 16.7), 300);
+    check('A borderline GPU settles down', sway[1] < 12, `${sway[1]} changes in five minutes`);
+
+    check('The GPU times itself', !GFX.info.stamps || (GFX.gpuMs > 0 && GFX.gpuMs < 200), `${GFX.gpuMs.toFixed(1)} ms`);
+
+    // 8. the horde goes around the walls, arrives and does not pile up
+    {
+      const w = DEMO.maze(), h = HORDE(N, w, 2000);
+      let i = 0;
+      while (h.n < 600) { const a = i * 2.39996, r = 8 + Math.sqrt(i++) * 0.9; h.add(C + Math.cos(a) * r, C + Math.sin(a) * r, i % 2, 2.2); }
+      const gap = () => { let s = 0; for (let i = 0; i < h.n; i++) s += h.dist[(h.Z[i] | 0) * N + (h.X[i] | 0)]; return s / h.n; };
+      h.step(1 / 60, C, C);
+      const d0 = gap(), ms = [];
+      for (let k = 0; k < 600; k++) { const t = performance.now(); h.step(1 / 60, C, C); ms.push(performance.now() - t); }
+      let inside = 0, close = 0;
+      for (let i = 0; i < h.n; i++) { inside += h.solid(h.X[i], h.Z[i]); for (let j = 0; j < i; j++) close += Math.hypot(h.X[i] - h.X[j], h.Z[i] - h.Z[j]) < 0.25; }
+      ms.splice(0, 120); // the browser is still compiling during the first two seconds
+      ms.sort((a, b) => a - b);
+      check('The horde finds its way', gap() < d0 * 0.55, `from ${d0.toFixed(1)} to ${gap().toFixed(1)} steps away on average in ten seconds`);
+      check('Nobody walks through walls or stands on another', !inside && close < h.n * 0.05, `${inside} inside walls, ${close} tight pairs among ${h.n}`);
+      check('Moving 600 takes under 2 ms', ms[240] < 2, `${ms[240].toFixed(2)} ms, slowest 5% ${ms[456].toFixed(2)}`);
+    }
+
+    // 9. the sun as a rule: with the sun in the east, whatever is west of the wall is in the shade
+    GFX.setMap(room((x, y) => +(x > C + 1.5 && x < C + 4.5 && y > C - 7.5 && y < C + 7.5)), 0, dry);
+    GFX.sunAt({ from: 0, long: 2 });
+    const tip = GFX.shadowOf(C, C, 1.5);
+    check('The game knows what is in the sun and what is in the shade', GFX.sunlit(C, C) === 0 && GFX.sunlit(C + 6, C) === 1 && GFX.sunlit(C - 4, C) === 1 && Math.abs(tip[0] - (C - 3)) < 1e-4);
+
+    window.RESULT = { fails };
+    $('#say').textContent = fails.length ? `${fails.length} failed.` : 'All good. Below, a fire goes round: every shadow should run away from it. The table shows GPU milliseconds.';
+    GFX.tune(false);
+    const land = DEMO.maze(), buf = [1, 2].map(() => new Float32Array(20 * 2000));
+    let pack = null, day = 0, map = '';
+    // few: a ring around a fire. Many: a real horde, renewed as it arrives
+    function crowd(n) {
+      if (pack?.want !== n) { pack = HORDE(N, land, 2000); pack.want = n; }
+      for (let k = 0; pack.n < n && k < 400; k++) { const a = Math.random() * 6.28, r = 5 + Math.random() * 17; pack.add(C + Math.cos(a) * r, C + Math.sin(a) * r, k % 2, 1.2 + Math.random()); }
+      for (let i = pack.n - 1; i >= 0; i--) if (Math.hypot(pack.X[i] - C, pack.Z[i] - C) < 1.1) pack.kill(i);
+      pack.step(1 / 60, C, C);
+      return [{ mesh: 0, self: true, data: new Float32Array(foe(C, C, 0, 0, [0.9, 0.95, 1])) }, { mesh: 1, data: pack.write(0, buf[0], [0.55, 0.5, 0.45]) }, { mesh: 2, data: pack.write(1, buf[1], [0.6, 0.45, 0.6]) }];
+    }
+    GFX.profile(true);
+    addEventListener('resize', size);
+    let n = 0;
+    (function loop() {
+      requestAnimationFrame(loop);
+      const many = +$('#n').value, sky = $('#sun').value, w = horde(t * 0.8), key = many > 9 ? 'maze' : 'room';
+      if (key !== map) GFX.setMap((map = key) === 'maze' ? land : room(), 0, dry);
+      if (many > 9) w.figures = crowd(many);
+      if (sky) {
+        w.sun = DEMO.sunAt(sky === 'day' ? (day = (day + 1 / 1500) % 1) : +sky);
+        w.lights = new Float32Array(light(C, C, 2, [0, 0, 0]));
+      }
+      draw(w);
+      if (++n % 60 || !GFX.prof) return;
+      const rows = Object.entries(GFX.prof);
+      $('#ms').innerHTML = [...rows, ['total', rows.reduce((a, [, v]) => a + v, 0)]].map(([k, v]) => `<tr><td>${k}</td><td>${v.toFixed(2)}</td></tr>`).join('');
+    })();
+  })();
+</script>

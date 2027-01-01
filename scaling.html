@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<!-- How the cost grows with lights, enemies and map size, measured on the real GPU. Takes about a minute.
+     These are the numbers behind the charts in the README. Serve this folder and open scaling.html -->
+<meta charset="utf-8" />
+<title>Shadeweaver · scaling</title>
+<style>
+  body { margin: 0; background: #0b0d14; color: #e6e9f2; font: 15px/1.5 system-ui, sans-serif; }
+  main { display: grid; gap: 20px; padding: 24px; max-width: 900px; margin: auto; }
+  #box { position: relative; width: 667px; height: 374px; overflow: hidden; background: #000; }
+  canvas { position: absolute; image-rendering: pixelated; }
+  h1 { font-size: 20px; margin: 0; }
+  p { margin: 0; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  caption { text-align: left; font-weight: 600; padding-bottom: 4px; }
+  th, td { padding: 2px 20px 2px 0; text-align: right; font-weight: 400; }
+  th { color: #98a0b5; }
+</style>
+<main>
+  <h1>Shadeweaver scaling</h1>
+  <p id="say">Measuring…</p>
+  <div id="box"><canvas></canvas></div>
+  <div id="out"></div>
+</main>
+<script src="gpu.js"></script>
+<script src="horde.js"></script>
+<script src="demo.js"></script>
+<script>
+  (async () => {
+    const $ = (s) => document.querySelector(s),
+      N = DEMO.size,
+      C = N / 2 + 0.5,
+      { light, foe } = DEMO,
+      ROUNDS = 3, // every case is measured several times, in turns, so a hot machine does not favour any
+      FRAMES = 40,
+      dry = new Uint8Array(N * N * 4),
+      land = DEMO.maze(),
+      torch = light(C, C, 8, [1.2, 0.8, 0.45]),
+      hero = { mesh: 0, self: true, data: new Float32Array(foe(C, C, 0, 0, [0.9, 0.95, 1])) },
+      bufs = [1, 2].map(() => new Float32Array(20 * 2000)),
+      mid = (a) => a.sort((x, y) => x - y)[a.length >> 1],
+      sum = (p, ...k) => k.reduce((s, n) => s + (p[n] || 0), 0);
+    if (!(await GFX.init($('canvas'), DEMO))) return ($('#say').textContent = 'This browser has no WebGPU.');
+    if (!GFX.info.stamps) return ($('#say').textContent = 'This browser does not allow timing the GPU.');
+    GFX.resize(667, 374, 1, 1); // 669×376 game pixels, whatever the screen
+    let t = 1;
+    // Integrated GPUs slow their clock when there is little to do, and then a light frame looks more expensive than it is.
+    // So every frame measured comes right after a heavy one that is not: the clock stays up and cases can be compared
+    const heavy = HORDE(N, land, 2000), bulk = new Float32Array(20 * 2000);
+    for (let i = 0; i < 2000; i++) { const a = i * 2.39996, d = 2 + Math.sqrt(i) * 0.3; heavy.add(C + Math.cos(a) * d, C + Math.sin(a) * d, 0); }
+    const ballast = { hero: [C, C], sun: DEMO.sunAt(0.1), figures: [{ mesh: 1, data: heavy.write(0, bulk, [0.5, 0.5, 0.5]) }] };
+    async function time(scene, before = () => {}) {
+      const all = [];
+      for (let i = -15; i < FRAMES; i++) {
+        before(i);
+        GFX.profile(false);
+        GFX.render(ballast, t, { dt: 0 });
+        GFX.profile(true); // a clean reading per frame, not a running average
+        GFX.render(scene(), (t += 1 / 60), { dt: 1 / 60 });
+        const prof = GFX.prof;
+        await GFX.dev.queue.onSubmittedWorkDone();
+        await new Promise((r) => setTimeout(r));
+        if (i >= 0 && prof.scene) all.push(prof);
+      }
+      const names = new Set(all.flatMap(Object.keys));
+      return Object.fromEntries([...names].map((k) => [k, mid(all.map((p) => p[k] || 0))]));
+    }
+    const group = (p) => ({
+      light: sum(p, 'emitters', 'emit', 'cascades', 'light', 'share', 'readback'),
+      shadows: sum(p, 'shadows'),
+      scene: sum(p, 'scene', 'reflection'),
+      air: sum(p, 'air', 'sim', 'water'),
+      post: sum(p, 'down0', 'down', 'up', 'comp'),
+    });
+    const median = (runs) => Object.fromEntries(Object.keys(runs[0]).map((k) => [k, +mid(runs.map((r) => r[k])).toFixed(2)]));
+
+    // 1. fires: the cascades must not care how many there are
+    const LIGHTS = [1, 10, 50, 100, 200],
+      ENEMIES = [0, 250, 500, 1000, 2000],
+      fires = Object.fromEntries(LIGHTS.map((n) => [n, []])),
+      crowd = Object.fromEntries(ENEMIES.map((n) => [n, []]));
+    GFX.gauge(() => {});
+    for (let r = 0; r < ROUNDS; r++) {
+      $('#say').textContent = `Measuring, round ${r + 1} of ${ROUNDS}…`;
+      GFX.setMap(land, 0, dry);
+      for (const n of LIGHTS) {
+        const list = new Float32Array([...torch, ...Array.from({ length: n }, (_, i) => {
+          const a = i * 2.39996, d = 1.5 + Math.sqrt((i + 0.5) / n) * 9, h = i * 1.7;
+          return light(C + Math.cos(a) * d, C + Math.sin(a) * d * 0.6, 4, [0.6 + 0.5 * Math.sin(h), 0.6 + 0.5 * Math.sin(h + 2.1), 0.6 + 0.5 * Math.sin(h + 4.2)]);
+        }).flat()]);
+        const p = await time(() => ({ hero: [C, C], figures: [hero], lights: list }));
+        fires[n].push({ cascades: sum(p, 'emitters', 'emit', 'cascades'), ...group(p) });
+      }
+      // 2. enemies: a horde that has already closed in on the hero, under a low sun
+      for (const n of ENEMIES) {
+        const h = HORDE(N, land, 2000), steps = [];
+        for (let i = 0; h.n < n; i++) { const a = i * 2.39996, d = 3 + Math.sqrt(i) * 0.42; h.add(C + Math.cos(a) * d, C + Math.sin(a) * d, i % 2, 1.6); }
+        for (let i = 0; i < 240; i++) h.step(1 / 60, C, C);
+        const p = await time(
+          () => ({ hero: [C, C], sun: DEMO.sunAt(0.1), lights: new Float32Array(light(C, C, 2, [0, 0, 0])), figures: [hero, { mesh: 1, data: h.write(0, bufs[0], [0.55, 0.5, 0.45]) }, { mesh: 2, data: h.write(1, bufs[1], [0.6, 0.45, 0.6]) }] }),
+          () => { const a = performance.now(); h.step(1 / 60, C, C); steps.push(performance.now() - a); },
+        );
+        let seen = 0;
+        for (let i = 0; i < h.n; i++) { const [u, v] = GFX.project(h.X[i], 0.5, h.Z[i]); seen += u > 0 && u < 1 && v > 0 && v < 1; }
+        crowd[n].push({ ...group(p), cpu: mid(steps), seen });
+      }
+    }
+    GFX.gauge(null);
+    GFX.profile(false);
+    // 3. maps: loading one, drawing it included. A new size needs a new start
+    const maps = {};
+    for (const size of [64, 128, 256, 512, 1024]) {
+      await GFX.init($('canvas'), { ...DEMO, size });
+      GFX.resize(667, 374, 1, 1);
+      const c = size / 2 + 0.5, w = Uint8Array.from({ length: size * size }, (_, i) => { const x = i % size, z = Math.floor(i / size); return +(Math.hypot(x - c, z - c) > 4 && x % 7 < 2 && z % 5 < 2); }), runs = [];
+      for (let k = 0; k < 9; k++) {
+        const a = performance.now();
+        GFX.setMap(w, 0, new Uint8Array(size * size * 4));
+        GFX.render({ hero: [c, c], lights: new Float32Array(light(c, c, 8, [1.2, 0.8, 0.45])) }, (t += 1 / 60));
+        await GFX.dev.queue.onSubmittedWorkDone();
+        runs.push(performance.now() - a);
+      }
+      maps[size] = +mid(runs).toFixed(1);
+    }
+    const res = { fires: {}, crowd: {}, maps, errors: GFX.errors };
+    for (const n of LIGHTS) res.fires[n] = median(fires[n]);
+    for (const n of ENEMIES) res.crowd[n] = median(crowd[n]);
+    const table = (title, head, rows) => `<table><caption>${title}</caption><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((v) => `<td>${v}</td>`).join('')}</tr>`).join('')}</table><br>`,
+      five = ['light', 'shadows', 'scene', 'air', 'post'],
+      total = (r) => five.reduce((s, k) => s + r[k], 0).toFixed(2);
+    $('#out').innerHTML =
+      table('Fires on screen, GPU ms', ['fires', 'cascades', 'whole frame'], LIGHTS.map((n) => [n, res.fires[n].cascades, total(res.fires[n])])) +
+      table('Enemies, GPU ms and CPU ms', ['enemies', 'on screen', ...five, 'whole frame', 'horde (CPU)'], ENEMIES.map((n) => [n, res.crowd[n].seen, ...five.map((k) => res.crowd[n][k]), total(res.crowd[n]), res.crowd[n].cpu])) +
+      table('Loading a map and drawing it, ms', ['tiles per side', 'ms'], Object.entries(maps));
+    $('#say').textContent = res.errors.length ? res.errors[0] : 'Done. 669×376 game pixels, GPU kept at full clock, medians of three rounds.';
+    window.RESULT = res;
+  })();
+</script>
+</html>
