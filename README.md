@@ -52,9 +52,8 @@ flowchart LR
   G[Your game<br>plain arrays] --> E[Emitters<br>walls and lights]
   E --> C[Radiance<br>cascades]
   C --> L[Light map]
-  L --> S[Scene, fog<br>and particles]
+  L --> S[Scene, fog,<br>ink and palette]
   P[Projected<br>shadows] --> S
-  S --> I[Ink, glow<br>and palette]
   L -- bounce, next frame --> E
   L -- 32×32 readback --> G
 ```
@@ -76,10 +75,10 @@ Probes shrink by four while rays grow by four, so every cascade holds exactly 65
 for (var i = 0; i < n; i++) {
   let q = (pc + d * (t0 + (f32(i) + .5) * st)) / N;
   if (any(q < vec2f(0)) || any(q > vec2f(1))) { break; }
-  let e = textureSampleLevel(tA, lin, q, lod);          // what burns here, and how much it blocks
+  let e = textureSampleLevel(tA, lin, q, lod); // what burns here, and what blocks
   let a = min(e.a, .999); let tr = pow(1. - a, st);
   rad += T * e.rgb * select(st, (1. - tr) / max(a, 1e-4), a > .004);
-  T *= tr * exp(-fk * st);                              // the fog eats some of it on the way
+  T *= tr * exp(-fk * st);                     // the fog eats some of it
   if (T < .01) { break; }
 }
 ```
