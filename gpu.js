@@ -197,6 +197,8 @@ const GFX = (() => {
           }),
         ),
       ),
+      // a marks.wgsl from before floor drawings could be yours still works
+      __ = (src.marks.includes('fn drawing') || (src.marks += '\nfn drawing(k: i32, u: vec2f, w: vec3f, t: f32, e: f32, C: vec4f) -> vec4f { return vec4f(0); }\n')),
       _ = ((src.common = src.common.replace('const MAP = 64.', `const MAP = ${N}.`)), globals(src.common)),
       mod = (label, ...p) => dev.createShaderModule({ label, code: p.map((k) => src[k]).join('\n') }),
       S = {
@@ -442,8 +444,10 @@ const GFX = (() => {
     if (nw === W && nh === H) return;
     W = nw;
     H = nh;
-    // pixels per tile: a whole even number, chosen to show about 9 tiles of height in landscape and 9 of width in portrait
-    const pu = Math.max(16, Math.round(Math.max(W < H ? W / 8.9 : H / 9.8, W / 21, H / 19) / 2) * 2);
+    // pixels per tile: a whole even number, chosen to show about game.view tiles of height (9.8 by default), a few less of width in portrait
+    const tall = game?.view || 9.8,
+      far = game?.view ? 28 : 21, // the light is solved in a window of 30 tiles: never show more
+      pu = Math.max(16, Math.round(Math.max(W < H ? W / (tall * 0.91) : H / tall, W / far, H / (far - 2)) / 2) * 2);
     const again = pu !== ppu;
     ppu = pu;
     view.h = H / ppu;

@@ -8,12 +8,12 @@ fn corner(i: u32) -> vec2f { return vec2f(f32(i & 1u), f32(i >> 1u)) * 2. - 1.; 
 
 // ── floor drawings
 struct GIn { @location(5) a: vec4f, @location(6) b: vec4f, @location(7) c: vec4f }
-struct VGr { @builtin(position) pos: vec4f, @location(0) u: vec2f, @location(1) w: vec3f, @location(2) @interpolate(flat) C: vec4f, @location(3) @interpolate(flat) K: vec2f }
+struct VGr { @builtin(position) pos: vec4f, @location(0) u: vec2f, @location(1) w: vec3f, @location(2) @interpolate(flat) C: vec4f, @location(3) @interpolate(flat) K: vec3f }
 @vertex fn groundV(@builtin(vertex_index) i: u32, v: GIn) -> VGr {
   let p = corner(i); var q = p * v.a.zw; var r = v.b.x; var ce = v.a.xy;
   if (v.b.y < .5 && v.a.z == v.a.w) { let d = ce - G.hero.xz; let l = length(d); if (l > .05) { let st = min(l * .16, .75); q.x *= 1. + st; r = atan2(d.y, d.x); ce += d / l * v.a.z * st * .9; } }
   let s = sin(r); let k = cos(r); q = vec2f(k * q.x - s * q.y, s * q.x + k * q.y); let w = vec3f(ce.x + q.x, .02, ce.y + q.y);
-  return VGr(G.vp * vec4f(w, 1), p, w, v.c, v.b.yz);
+  return VGr(G.vp * vec4f(w, 1), p, w, v.c, v.b.yzw);
 }
 fn ring(r: f32, c: f32, s: f32) -> f32 { return ss(s, 0., abs(r - c)); }
 fn lit(z: vec2f) -> vec3f { return band(lm(z) * (1. - .86 * shd(z))); }
@@ -97,7 +97,7 @@ fn lit(z: vec2f) -> vec3f { return band(lm(z) * (1. - .86 * shd(z))); }
       let n = vn(z * 21.) * .35; let m = step(r + n, .82); let hot = exp(-t * .55); let L = lm(z);
       c = (C.rgb * (L * 1.1 + G.amb * 2.) * mix(.62, 1., step(u.y + n, .1)) + vec3f(1.3, .55, .14) * hot * ss(.9, .1, r) * .7) * m * C.a; al = m * C.a;
     }
-    default: {}
+    default: { if (k >= 32) { let m = drawing(k, u, w, t, i.K.z, C); c = m.rgb; al = m.a; } } // the game draws these in its marks.wgsl
   }
   if (al < .004 && dot(c, c) < .00002) { discard; } return vec4f(c, al);
 }

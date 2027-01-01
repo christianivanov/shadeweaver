@@ -50,6 +50,7 @@ What makes a game look like itself. It goes to `GFX.init`.
 | `zones` | ✓ | One colour mood per kind of place, see below |
 | `models()` | ✓ | Returns one mesh per entry, see [Meshes](#meshes) |
 | `size` | | Map side in tiles: a power of two from 32 to 1024. Default 64 |
+| `view` | | How many tiles of height the camera shows. Default 9.8, and never more than 28 tiles of width |
 | `palette()` | | `Uint8Array` of 1024×32 RGBA. Default: twelve steps per channel |
 | `dress({ at, zone, water, N })` | | Decoration, called on every `setMap`, see [Decoration](#decoration) |
 | `warm` | | `Set` of mesh indices whose glow fades with `snuff` and `dark` |
@@ -237,7 +238,7 @@ sun: {
 
 Flat and lit by the room. 12 numbers each:
 
-`x, z, half width, half depth` · `rotation, kind, t, 0` · `r, g, b, a`
+`x, z, half width, half depth` · `rotation, kind, t, extra` · `r, g, b, a`
 
 | Kind | Drawing | `t` |
 |:-:|---|---|
@@ -260,6 +261,7 @@ Flat and lit by the room. 12 numbers each:
 | 17 | Marble medallion. `r` picks the variant | |
 | 18 | The floor cracks open, glowing | 0–1 |
 | 19 | Drop of wax | Seconds since it fell |
+| 32 and up | Yours. They call `drawing` in your [`marks.wgsl`](#custom-shaders), which also receives `extra` | You decide |
 
 ## Floating effects
 
@@ -355,6 +357,7 @@ const horde = HORDE(size, walls, max); // max is 4096 by default
 | `kill(i)` | Removes one. The last body takes its slot, so walk the list backwards |
 | `write(kind, buffer, [r, g, b], scale)` | Fills your buffer with instances and returns the used part, ready for `figures` |
 | `n`, `X`, `Z` | How many there are, and where |
+| `VX`, `VZ`, `S`, `R`, `A`, `K` | Velocity, pace, radius, heading and kind of each one. Write on `VX` and `VZ` to knock a body back |
 | `dist` | Steps to the target from each tile. 65535 is unreachable |
 | `solid(x, z)` | Is there a wall? |
 
@@ -432,7 +435,7 @@ wgsl: { tiles: 'my/tiles.wgsl', dress: 'my/dress.wgsl', marks: 'my/marks.wgsl' }
 |---|---|
 | [`tiles`](../wgsl/tiles.wgsl) | `floorTile`, `wallTile`: material of the floor and the walls. They run once per zone and are baked at the exact pixel density |
 | [`dress`](../wgsl/dress.wgsl) | `trim`, `order`, `inlay`, `vault`, `damp`, `ember`, `emberWall`, `waterTint`: trims, tints and embers |
-| [`marks`](../wgsl/marks.wgsl) | `glass`, `mote`: the stained glass and the motes in the air |
+| [`marks`](../wgsl/marks.wgsl) | `glass`, `mote`, `drawing`: the stained glass, the motes in the air and your own floor drawings |
 
 Copy the default file and change one function at a time. This is a whole floor material:
 

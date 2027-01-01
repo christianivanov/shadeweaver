@@ -136,8 +136,16 @@ const HORDE = (size, wall, max = 4096) => {
     get n() {
       return n;
     },
+    // one slot per body, in the same order: position, speed, size, pace, heading, step phase and kind
     X,
     Z,
+    VX,
+    VZ,
+    R,
+    S,
+    A,
+    P,
+    K,
     dist,
     solid,
     step,
